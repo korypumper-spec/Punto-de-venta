@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.ComercioPOS" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/launch_splash</item>
+    </style>
+</resources>
