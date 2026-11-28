@@ -1,85 +1,140 @@
-name: Android POS CI/CD Build
+name: Punto de Venta DRK — Android CI/CD
 
 on:
   push:
     branches: [ main, master ]
+    tags:
+      - 'v*'
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      build_release:
+        description: 'Generar también APK y AAB de lanzamiento (release)'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    name: Build, Test & Package ComercioPOS APK
+  build-android:
+    name: Compilar, Probar y Empaquetar Punto de Venta DRK
     runs-on: ubuntu-latest
 
-    defaults:
-      run:
-        working-directory: android-pos
-
     steps:
-      - name: 1. Checkout repository
+      - name: 1. Descargar código del repositorio
         uses: actions/checkout@v4
 
-      - name: 2. Setup JDK 17
+      - name: 2. Detectar directorio raíz del proyecto Android
+        id: detect
+        shell: bash
+        run: |
+          if [ -f "android-pos/settings.gradle.kts" ]; then
+            echo "project_dir=android-pos" >> "$GITHUB_OUTPUT"
+          elif [ -f "settings.gradle.kts" ]; then
+            echo "project_dir=." >> "$GITHUB_OUTPUT"
+          else
+            echo "No se encontró settings.gradle.kts en android-pos/ ni en la raíz." >&2
+            exit 1
+          fi
+
+      - name: 3. Configurar JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
-      - name: 3. Setup Android SDK
+      - name: 4. Configurar Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: 4. Setup Gradle 8.9 & Wrapper
+      - name: 5. Configurar Gradle 8.9 y caché
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Ensure Gradle Wrapper JAR and execute permission
+      - name: 6. Inicializar Gradle Wrapper si falta gradle-wrapper.jar
+        working-directory: ${{ steps.detect.outputs.project_dir }}
         run: |
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            gradle wrapper --gradle-version 8.9
+            gradle wrapper --gradle-version 8.9 --no-daemon
           fi
           chmod +x gradlew
 
-      - name: 5. Clean build directory
-        run: ./gradlew clean
+      - name: 7. Ejecutar pruebas unitarias JUnit4
+        working-directory: ${{ steps.detect.outputs.project_dir }}
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
-      - name: 6. Run unit & integration tests
-        run: ./gradlew testDebugUnitTest
+      - name: 8. Ejecutar Android Lint
+        working-directory: ${{ steps.detect.outputs.project_dir }}
+        run: ./gradlew lintDebug --no-daemon
 
-      - name: 7. Assemble Debug APK
-        run: ./gradlew assembleDebug
+      - name: 9. Compilar APK Debug
+        working-directory: ${{ steps.detect.outputs.project_dir }}
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: 8. Decode keystore and build signed Release APK (if signing secrets exist)
-        if: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && secrets.SIGNING_STORE_PASSWORD != '' && secrets.SIGNING_KEY_ALIAS != '' && secrets.SIGNING_KEY_PASSWORD != '' }}
+      - name: 10. Verificar secretos de firma Release
+        id: signing
+        shell: bash
         env:
-          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
+          HAS_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && secrets.SIGNING_STORE_PASSWORD != '' && secrets.SIGNING_KEY_ALIAS != '' && secrets.SIGNING_KEY_PASSWORD != '' }}
+        run: |
+          echo "enabled=${HAS_KEYSTORE}" >> "$GITHUB_OUTPUT"
+
+      - name: 11. Compilar Release APK y App Bundle (AAB)
+        if: ${{ steps.signing.outputs.enabled == 'true' || github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v') }}
+        working-directory: ${{ steps.detect.outputs.project_dir }}
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ steps.signing.outputs.enabled == 'true' && format('{0}/release-keystore.jks', runner.temp) || '' }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 --decode > "$SIGNING_KEYSTORE_PATH"
-          ./gradlew assembleRelease
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 --decode > "$SIGNING_KEYSTORE_PATH"
+          fi
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
 
-      - name: 9. Upload Debug APK artifact
+      - name: 12. Subir artefacto APK Debug
         uses: actions/upload-artifact@v4
         with:
-          name: comerciopos-debug-apk
-          path: android-pos/app/build/outputs/apk/debug/*.apk
+          name: punto-de-venta-drk-debug-apk
+          path: ${{ steps.detect.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload Test Reports
+      - name: 13. Subir artefacto APK Release
+        if: ${{ steps.signing.outputs.enabled == 'true' || github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: punto-de-venta-drk-release-apk
+          path: ${{ steps.detect.outputs.project_dir }}/app/build/outputs/apk/release/*.apk
+          if-no-files-found: warn
+
+      - name: 14. Subir artefacto Bundle AAB Release
+        if: ${{ steps.signing.outputs.enabled == 'true' || github.event.inputs.build_release == 'true' || startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: punto-de-venta-drk-release-aab
+          path: ${{ steps.detect.outputs.project_dir }}/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn
+
+      - name: 15. Subir reportes de pruebas y Lint
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-reports
-          path: android-pos/app/build/reports/tests/testDebugUnitTest/
+          name: punto-de-venta-drk-qa-reports
+          path: |
+            ${{ steps.detect.outputs.project_dir }}/app/build/reports/tests/testDebugUnitTest/
+            ${{ steps.detect.outputs.project_dir }}/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
 
-      - name: Upload Release APK artifact (when signed)
-        if: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && success() }}
-        uses: actions/upload-artifact@v4
+      - name: 16. Publicar GitHub Release al crear etiqueta v*
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: comerciopos-release-apk
-          path: android-pos/app/build/outputs/apk/release/*.apk
-          if-no-files-found: warn
+          generate_release_notes: true
+          files: |
+            ${{ steps.detect.outputs.project_dir }}/app/build/outputs/apk/debug/*.apk
+            ${{ steps.detect.outputs.project_dir }}/app/build/outputs/apk/release/*.apk
+            ${{ steps.detect.outputs.project_dir }}/app/build/outputs/bundle/release/*.aab

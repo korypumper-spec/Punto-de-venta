@@ -52,8 +52,9 @@ export SIGNING_KEY_PASSWORD=tu_password_key
 ```
 
 ## 5. Compilación Automática en GitHub Actions
-El archivo `.github/workflows/android.yml` ejecuta automáticamente en cada `push` o `pull_request` hacia `main`/`master`:
-1. Configura JDK 17 y Android SDK Platform 35.
-2. Ejecuta `./gradlew clean testDebugUnitTest assembleDebug` verificando las 6 suites de pruebas y generando el APK.
-3. Si configuras los Secrets en GitHub (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`), firma y publica `comerciopos-release-apk`.
-4. Descarga los APK desde **Actions -> Artifacts**.
+El archivo `.github/workflows/android.yml` (**Punto de Venta DRK — Android CI/CD**) ejecuta automáticamente en cada `push`, `pull_request` hacia `main`/`master`, etiqueta `v*` o manualmente desde la pestaña **Actions -> Run workflow**:
+1. Detecta automáticamente si el proyecto Gradle está en `android-pos/` o en la raíz del repositorio.
+2. Configura JDK 17, Android SDK Platform 35 y Gradle 8.9 (generando `gradle-wrapper.jar` si falta).
+3. Ejecuta `./gradlew testDebugUnitTest`, `./gradlew lintDebug` y `./gradlew assembleDebug`.
+4. Si configuras los Secrets en GitHub (`SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD`) o ejecutas con `build_release`, genera también `assembleRelease` y `bundleRelease` (`.aab`).
+5. Publica los artefactos `punto-de-venta-drk-debug-apk`, `punto-de-venta-drk-release-apk`, `punto-de-venta-drk-release-aab` y `punto-de-venta-drk-qa-reports` en **Actions -> Artifacts** (y en **Releases** al crear una etiqueta `v*`).
