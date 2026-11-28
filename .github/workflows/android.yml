@@ -46,8 +46,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 4. Configurar Android SDK
+      - name: Configurar Android SDK
         uses: android-actions/setup-android@v3
+        with:
+           cmdline-tools-version: 12266719
+           accept-android-sdk-licenses: true
+           log-accepted-android-sdk-licenses: false
+           packages: platform-tools
+
+      - name: Verificar SDK Android
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          sdkmanager --version
+          yes | sdkmanager --licenses
+
+      - name: Compilar aplicación
+        run: |
+          chmod +x gradlew
+    ./gradlew --no-daemon --stacktrace assembleDebug
+
 
       - name: 5. Configurar Gradle 8.9 y caché
         uses: gradle/actions/setup-gradle@v4
