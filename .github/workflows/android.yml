@@ -47,20 +47,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      
       - name: 4. Configurar Android SDK
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: 12266719
           accept-android-sdk-licenses: true
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+          log-accepted-android-sdk-licenses: false
 
       - name: 5. Instalar componentes del SDK
+        shell: bash
         run: |
+          sdkmanager --version
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" \
+
+          sdkmanager \
+            "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0"
 
@@ -68,6 +70,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
 
       - name: 7. Inicializar Gradle Wrapper
         working-directory: ${{ steps.detect.outputs.project_dir }}
