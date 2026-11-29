@@ -119,7 +119,8 @@ class SyncEngine @Inject constructor(
     private val categoryDao: CategoryDao,
     private val productDao: ProductDao,
     private val branchInventoryDao: BranchInventoryDao,
-    private val activeContextHolder: ActiveContextHolder,
+    @PublishedApi
+internal val activeContextHolder: ActiveContextHolder,
     private val networkChecker: NetworkChecker,
     private val settingsProvider: SyncSettingsProvider
 ) {
