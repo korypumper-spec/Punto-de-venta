@@ -63,7 +63,8 @@ jobs:
       - name: 5. Instalar componentes del SDK
         shell: bash
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" --version
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager --list_installed
 
       - name: 6. Configurar Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
