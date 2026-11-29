@@ -55,11 +55,6 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools
 
-      - name: Instalar paquetes del SDK
-        shell: bash
-        run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-
        - name: 5. Instalar componentes del SDK
         shell: bash
         run: |
